@@ -1,8 +1,26 @@
 use std::io::{Write, Read};
-use std::env;
 use std::fs;
 use sha1::{Sha1, Digest};
 use flate2::{write::ZlibEncoder, Compression, read::ZlibDecoder};
+use clap::{Parser, Subcommand};
+
+
+#[derive(Parser)]
+#[command(name = "minigit")]
+struct Cli {
+    #[command(subcommand)]
+    command: Commands,
+}
+
+#[derive(Subcommand)]
+enum Commands {
+    Init,
+    HashObject { path: String },
+    CatFile { hash: String },
+    Add { path: String },
+    Commit,
+}
+
 
 
 fn init() -> std::io::Result<()>{
@@ -42,108 +60,74 @@ fn store_blob(path: &str) -> std::io::Result<String> {
 }
 
 
-fn hash_object(path: Option<&str>) -> std::io::Result<()>{
-    match path {
-    Some(path) => {
-        let blob = store_blob(path)?;
-        println!("{blob}")
-    }
-
-    None => println!("Object to be hashed not provided...")
-    }
+fn hash_object(path: &str) -> std::io::Result<()>{
+    let blob = store_blob(path)?;
+    println!("{blob}");
     Ok(())
 }
 
 
-fn cat_file(hash: Option<&str>) -> std::io::Result<()>{
-    match hash {
-        Some(hash) => {
-            if (hash.len() != 40) || (!hash.bytes().all(|byte| byte.is_ascii_hexdigit())) {
-                return Err(std::io::Error::new(
-                    std::io::ErrorKind::InvalidInput, 
-                    "Hash must be 40 hexadecimal characters",
-                ));
-            };
+fn cat_file(hash: &str) -> std::io::Result<()>{
+    if (hash.len() != 40) || (!hash.bytes().all(|byte| byte.is_ascii_hexdigit())) {
+        return Err(std::io::Error::new(
+            std::io::ErrorKind::InvalidInput, 
+            "Hash must be 40 hexadecimal characters",
+        ));
+    };
 
-            let path = format!(".minigit/objects/{}/{}", &hash[..2], &hash[2..]);
-            let file = fs::File::open(path)?;
-            let mut z = ZlibDecoder::new(file);
+    let path = format!(".minigit/objects/{}/{}", &hash[..2], &hash[2..]);
+    let file = fs::File::open(path)?;
+    let mut z = ZlibDecoder::new(file);
 
-            let mut decoded = Vec::new();
-            z.read_to_end(&mut decoded)?;
+    let mut decoded = Vec::new();
+    z.read_to_end(&mut decoded)?;
 
-            let Some(separator) = decoded.iter().position(|&b| b == 0)
-                else {
-                    return Err(std::io::Error::new(
-                        std::io::ErrorKind::InvalidData,
-                        "missing header terminator",
-                    ));
-                };
+    let Some(separator) = decoded.iter().position(|&b| b == 0)
+        else {
+            return Err(std::io::Error::new(
+                std::io::ErrorKind::InvalidData,
+                "missing header terminator",
+            ));
+        };
 
-            let header = &decoded[.. separator];
-            let contents = &decoded[separator +1 ..];
-            let expected = format!("blob {}", contents.len());
+    let header = &decoded[.. separator];
+    let contents = &decoded[separator +1 ..];
+    let expected = format!("blob {}", contents.len());
 
-            if header != expected.as_bytes() {
-                return Err(std::io::Error::new(
-                    std::io::ErrorKind::InvalidData,
-                    "Invalid blob header because of wrong type or size",
-                ));
-            };
+    if header != expected.as_bytes() {
+        return Err(std::io::Error::new(
+            std::io::ErrorKind::InvalidData,
+            "Invalid blob header because of wrong type or size",
+        ));
+    };
 
-            std::io::stdout().write_all(contents)?;
-        }
-
-        None => println!("Object to be decoded not provided...")
-    }
+    std::io::stdout().write_all(contents)?;
     Ok(())
 }
 
 
-fn add(path: Option<&str>) -> std::io::Result<()>{
-    match path {
-        Some(path) => {
-            let hash = store_blob(path)?;
+fn add(path: &str) -> std::io::Result<()>{
+    let hash = store_blob(path)?;
 
-            let mut index = fs::OpenOptions::new()
-                                    .create(true)
-                                    .append(true)
-                                    .open(".minigit/index")?;
+    let mut index = fs::OpenOptions::new()
+                            .create(true)
+                            .append(true)
+                            .open(".minigit/index")?;
 
-            writeln!(index, "{hash}\t{path}")?;
-            println!("Adding files...");
-        },
-
-        None => {println!("File to be added is missing...")},
-    }
-
+    writeln!(index, "{hash}\t{path}")?;
+    println!("Adding files...");
     Ok(())
 }
 
 
 fn main() -> std::io::Result<()>{
-    let args: Vec<String> = env::args().collect();
-    match args.get(1).map(String::as_str) {
-        Some("init") => {
-            init()?;
-        }
-        Some("hash-object") => {
-            let path = args.get(2).map(String::as_str);
-            hash_object(path)?;
-        }
-        Some("cat-file") => {
-            let hash = args.get(2).map(String::as_str);
-            cat_file(hash)?;
-        }
-
-        Some("add") => {
-            let path = args.get(2).map(String::as_str);
-            add(path)?;
-        }
-
-        Some("commit") => println!("Creating commit..."),
-        Some(_) => println!("Unknown command"),
-        None => println!("No command provided")
+    let cli= Cli::parse();    
+    match cli.command {
+        Commands::Init => init()?,
+        Commands::HashObject { path } => hash_object(&path)?,
+        Commands::CatFile { hash } => cat_file(&hash)?,
+        Commands::Add { path } => add(&path)?,
+        Commands::Commit => println!("Creating commit..."),
     }
     Ok(())
 }
