@@ -1,9 +1,8 @@
-use std::io::{Write, Read};
-use std::fs;
-use sha1::{Sha1, Digest};
-use flate2::{write::ZlibEncoder, Compression, read::ZlibDecoder};
 use clap::{Parser, Subcommand};
-
+use flate2::{Compression, read::ZlibDecoder, write::ZlibEncoder};
+use sha1::{Digest, Sha1};
+use std::fs;
+use std::io::{Read, Write};
 
 #[derive(Parser)]
 #[command(name = "minigit")]
@@ -21,16 +20,13 @@ enum Commands {
     Commit,
 }
 
-
-
-fn init() -> std::io::Result<()>{
+fn init() -> std::io::Result<()> {
     fs::create_dir_all(".minigit/objects/")?;
     fs::create_dir_all(".minigit/refs/heads/")?;
     fs::write(".minigit/HEAD", "ref: refs/heads/main\n")?;
     println!("Initializing repository...");
     Ok(())
 }
-
 
 fn store_blob(path: &str) -> std::io::Result<String> {
     let contents = fs::read(path)?;
@@ -49,28 +45,26 @@ fn store_blob(path: &str) -> std::io::Result<String> {
     fs::create_dir_all(&dir)?;
 
     let object_name = &hex_hash[2..];
-    let object_path = format!("{}/{}",&dir, &object_name);
+    let object_path = format!("{}/{}", &dir, &object_name);
 
     let mut encoder = ZlibEncoder::new(Vec::new(), Compression::default());
     encoder.write_all(&header.as_bytes())?;
     encoder.write_all(&contents)?;
     let compressed = encoder.finish()?;
-    fs::write(object_path,compressed)?;
+    fs::write(object_path, compressed)?;
     Ok(hex_hash)
 }
 
-
-fn hash_object(path: &str) -> std::io::Result<()>{
+fn hash_object(path: &str) -> std::io::Result<()> {
     let blob = store_blob(path)?;
     println!("{blob}");
     Ok(())
 }
 
-
-fn cat_file(hash: &str) -> std::io::Result<()>{
+fn cat_file(hash: &str) -> std::io::Result<()> {
     if (hash.len() != 40) || (!hash.bytes().all(|byte| byte.is_ascii_hexdigit())) {
         return Err(std::io::Error::new(
-            std::io::ErrorKind::InvalidInput, 
+            std::io::ErrorKind::InvalidInput,
             "Hash must be 40 hexadecimal characters",
         ));
     };
@@ -82,16 +76,15 @@ fn cat_file(hash: &str) -> std::io::Result<()>{
     let mut decoded = Vec::new();
     z.read_to_end(&mut decoded)?;
 
-    let Some(separator) = decoded.iter().position(|&b| b == 0)
-        else {
-            return Err(std::io::Error::new(
-                std::io::ErrorKind::InvalidData,
-                "missing header terminator",
-            ));
-        };
+    let Some(separator) = decoded.iter().position(|&b| b == 0) else {
+        return Err(std::io::Error::new(
+            std::io::ErrorKind::InvalidData,
+            "missing header terminator",
+        ));
+    };
 
-    let header = &decoded[.. separator];
-    let contents = &decoded[separator +1 ..];
+    let header = &decoded[..separator];
+    let contents = &decoded[separator + 1..];
     let expected = format!("blob {}", contents.len());
 
     if header != expected.as_bytes() {
@@ -105,23 +98,21 @@ fn cat_file(hash: &str) -> std::io::Result<()>{
     Ok(())
 }
 
-
-fn add(path: &str) -> std::io::Result<()>{
+fn add(path: &str) -> std::io::Result<()> {
     let hash = store_blob(path)?;
 
     let mut index = fs::OpenOptions::new()
-                            .create(true)
-                            .append(true)
-                            .open(".minigit/index")?;
+        .create(true)
+        .append(true)
+        .open(".minigit/index")?;
 
     writeln!(index, "{hash}\t{path}")?;
     println!("Adding files...");
     Ok(())
 }
 
-
-fn main() -> std::io::Result<()>{
-    let cli= Cli::parse();    
+fn main() -> std::io::Result<()> {
+    let cli = Cli::parse();
     match cli.command {
         Commands::Init => init()?,
         Commands::HashObject { path } => hash_object(&path)?,
