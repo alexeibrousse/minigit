@@ -45,10 +45,10 @@ fn store_blob(path: &str) -> std::io::Result<String> {
     fs::create_dir_all(&dir)?;
 
     let object_name = &hex_hash[2..];
-    let object_path = format!("{}/{}", &dir, &object_name);
+    let object_path = format!("{}/{}", dir, object_name);
 
     let mut encoder = ZlibEncoder::new(Vec::new(), Compression::default());
-    encoder.write_all(&header.as_bytes())?;
+    encoder.write_all(header.as_bytes())?;
     encoder.write_all(&contents)?;
     let compressed = encoder.finish()?;
     fs::write(object_path, compressed)?;
