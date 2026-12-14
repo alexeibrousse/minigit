@@ -1,0 +1,9 @@
+[package]
+name = "minigit"
+version = "0.1.0"
+edition = "2024"
+
+[dependencies]
+flate2 = "1.1.11"
+hex = "0.4.3"
+sha1 = "0.11.0"
